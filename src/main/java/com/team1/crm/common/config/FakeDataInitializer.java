@@ -38,6 +38,10 @@ public class FakeDataInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments arguments) {
+        initialize(LocalDate.now(ZoneId.of("Asia/Seoul")));
+    }
+
+    void initialize(LocalDate today) {
         PasswordPolicy.validate(password);
         // 전용 계정이 있으면 기존 고객·이력·비밀번호를 수정하지 않는다.
         if (members.existsByEmail("owner.demo@crm.local")) return;
@@ -48,7 +52,7 @@ public class FakeDataInitializer implements ApplicationRunner {
         Member owner = members.save(new Member("owner.demo@crm.local", encoder.encode(password), "시연사장님", Role.USER));
         Store primary = stores.save(new Store(owner, "시연 카페", "카페", "가상 주소 A", 5));
         Store secondary = stores.save(new Store(owner, "시연 두번째 매장", "카페", "가상 주소 B", 5));
-        YearMonth month = YearMonth.now(ZoneId.of("Asia/Seoul"));
+        YearMonth month = YearMonth.from(today);
         for (int i = 0; i < 50; i++) {
             Customer customer = customers.save(new Customer(i < 40 ? primary : secondary,
                     "가상고객" + (i + 1), "010-0000-" + String.format("%04d", i + 1),
@@ -56,8 +60,11 @@ public class FakeDataInitializer implements ApplicationRunner {
                     month.minusMonths(5).atDay(1).atStartOfDay()));
             for (int offset = 5; offset >= 0; offset--) {
                 if (i % 5 == 0 && offset < 2) continue;
-                LocalDate date = month.minusMonths(offset).atDay(1 + i % 20);
-                if (date.isAfter(LocalDate.now(ZoneId.of("Asia/Seoul")))) continue;
+                int visitDay = 1 + i % 20;
+                // 이번 달 2일 방문을 1일로 옮겨 월초에도 방문 내역을 만든다.
+                if (offset == 0 && visitDay == 2) visitDay = 1;
+                LocalDate date = month.minusMonths(offset).atDay(visitDay);
+                if (date.isAfter(today)) continue;
                 int amount = 5000 + i * 500;
                 Visit visit = visits.save(new Visit(customer, date.atTime(9 + i % 12, 0), amount, 0, "가상 메뉴"));
                 points.save(new PointHistory(customer, visit, PointType.EARN, amount / 20, visit.getVisitedAt()));
